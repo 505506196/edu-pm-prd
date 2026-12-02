@@ -21,7 +21,8 @@ from urllib.parse import unquote
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input",
         "link", "meta", "param", "source", "track", "wbr"}
 
-CORE_SECTIONS = ["项目信息", "版本记录", "需求背景", "需求目标", "详细方案"]
+# 项目信息、版本记录为可选章节（生成前询问用户，默认不出），保留时才校验其格式
+CORE_SECTIONS = ["需求背景", "需求目标", "详细方案"]
 
 SCHEMAS = {
     "version-table":  ["版本", "日期", "修订人", "修订说明"],
@@ -134,8 +135,9 @@ def validate_prd(content, path=None):
     # ---- 3. 固定表头与列数 ----
     for css, expect in SCHEMAS.items():
         tables = root.find("table", css)
-        required = css in {"version-table", "scheme-table"} or any(
+        required = css == "scheme-table" or any(
             ("数据埋点" in h if css == "tracking-table"
+             else "版本记录" in h if css == "version-table"
              else "需求概述" in h if css == "overview-table" else False)
             for h in h2
         )
@@ -151,11 +153,11 @@ def validate_prd(content, path=None):
             if heads != expect:
                 errors.append(css + " 表头必须为：" + "、".join(expect) + "（实际：" + "、".join(heads) + "）")
 
-    # ---- 4. 项目信息必须独立双列表 ----
+    # ---- 4. 项目信息（可选）：保留时必须是独立双列表 ----
     meta = root.find("table", "meta-table")
-    if not meta:
+    if any("项目信息" in h for h in h2) and not meta:
         errors.append("项目信息应使用独立 meta-table")
-    else:
+    if meta:
         for table in meta:
             for row in table.find("tr"):
                 cells = [c for c in row.children if isinstance(c, Node) and c.tag in ("td", "th")]
